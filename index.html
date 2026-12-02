@@ -14,8 +14,10 @@
     --linha: rgba(237, 230, 214, .26); --texto-suave: rgba(237, 230, 214, .8);
     --titulo: 'Halogen', 'Lexend Giga', sans-serif; --texto: 'TT Runs', 'Instrument Sans', sans-serif;
     --m: 40px; color-scheme: dark;
+    /* grade de 12 colunas (a mesma dos estudos do Figma): margem 40, calha 24 */
+    --g: 24px; --col: calc((100vw - 2 * var(--m) - 11 * var(--g)) / 12);
   }
-  @media (max-width: 760px) { :root { --m: 22px; } }
+  @media (max-width: 760px) { :root { --m: 22px; --g: 12px; } }
   /* nada passa da largura da tela (o "clip" não cria rolagem própria, então o fixo e o grudado continuam funcionando) */
   html, body { margin: 0; background: var(--fundo); color: var(--creme); overflow-x: clip; }
   body { font-family: var(--texto); -webkit-font-smoothing: antialiased; touch-action: pan-y pinch-zoom; }
@@ -89,6 +91,56 @@
       background: linear-gradient(180deg, rgba(10, 21, 26, 0), rgba(10, 21, 26, .78) 34%, rgba(10, 21, 26, .9)); }
     .hero .textos .bloco { width: 100%; }
     .rolar { display: none; }
+  }
+
+  /* ---- abertura: versões de teste (cada uma num link; a montagem troca o trecho da abertura) ---- */
+  .hero .c3 { width: calc(var(--col) * 3 + var(--g) * 2); }
+  .hero .c4 { width: calc(var(--col) * 4 + var(--g) * 3); }
+  .hero .c6 { width: calc(var(--col) * 6 + var(--g) * 5); }
+  .hero .linha-txt { position: absolute; left: max(var(--m), env(safe-area-inset-left, 0px)); right: max(var(--m), env(safe-area-inset-right, 0px));
+                     display: flex; justify-content: space-between; gap: 40px; pointer-events: none; }
+  .hero .linha-txt .corpo:first-child, .hero .linha-txt .regua + .corpo { margin-top: 18px; }
+  /* A · título no alto à esquerda, um parágrafo embaixo à direita (frame "Opção A" do Figma) */
+  .hero-a .cabeca { top: 15.1vh; width: auto; }
+  .hero-a .titulo-1 { font-size: clamp(40px, 5.97vw, 104px); margin: 0; }
+  .hero-a .linha-txt { bottom: 6.9vh; justify-content: flex-end; }
+  .hero-a .linha-txt .corpo { margin: 0; }
+  /* B · rótulo e parágrafo curto no alto, régua no meio, título grande na base (frame "Opção B") */
+  .hero-b .linha-txt { top: 15.1vh; align-items: flex-start; }
+  .hero-b .linha-txt .corpo { margin: 0; }
+  .hero-b .base { position: absolute; left: max(var(--m), env(safe-area-inset-left, 0px)); right: max(var(--m), env(safe-area-inset-right, 0px)); bottom: 8.8vh; }
+  .hero-b .titulo-1 { font-size: 7.98vw; margin: 14.3vh 0 0; }
+  .hero-b .rolar, .hero-c .rolar { display: none; }
+  /* C e D · o nome VALCORE de uma ponta a outra; o título fica menor */
+  .hero .marca-grande { position: absolute; left: max(var(--m), env(safe-area-inset-left, 0px)); right: max(var(--m), env(safe-area-inset-right, 0px));
+                        color: transparent; pointer-events: none; }
+  .hero .marca-grande svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .ouro-pronto .ouro-logo { color: transparent; }
+  .ouro-pronto .ouro-logo.revelado { color: rgb(221, 218, 212); }
+  .hero-c .titulo-1, .hero-d .titulo-1 { font-size: clamp(30px, 3.2vw, 58px); line-height: .98; margin-top: 16px; }
+  .hero-c .linha-txt { top: 15.1vh; align-items: flex-start; }
+  .hero-c .marca-grande { bottom: 4.6vh; }
+  .hero-d .linha-txt { bottom: 7vh; align-items: flex-end; }
+  .hero-d .marca-grande { top: calc(72px + 3.4vh); }
+  /* em D o texto entra depois do nome */
+  .hero-d .linha-txt .sobe, .hero-d .linha-txt .regua { transition-delay: calc(var(--i, 0) * 70ms + 2.5s); }
+  @media (max-width: 760px) {
+    .hero .linha-txt { flex-direction: column; gap: 16px; }
+    .hero .c3, .hero .c4, .hero .c6 { width: 100%; }
+    .hero-a .cabeca { top: 13vh; }
+    .hero-a .linha-txt, .hero-d .linha-txt { bottom: 6vh; }
+    .hero-a .linha-txt::before, .hero-b .base::before, .hero-d .linha-txt::before { content: ''; position: absolute; inset: -70px -22px -7vh; z-index: -1;
+      background: linear-gradient(180deg, rgba(10, 21, 26, 0), rgba(10, 21, 26, .78) 34%, rgba(10, 21, 26, .9)); }
+    .hero-b .linha-txt, .hero-c .linha-txt { top: 12vh; }
+    .hero-b .base { bottom: 6vh; }
+    .hero-b .titulo-1 { font-size: 38px; margin-top: 22px; }
+    /* no celular as quebras de linha do computador saem: a frase quebra sozinha, equilibrada */
+    .hero-b .titulo-1 br, .hero-c .titulo-1 br, .hero-d .titulo-1 br { display: none; }
+    .hero-c .titulo-1, .hero-d .titulo-1 { font-size: 30px; margin-top: 12px; }
+    .hero-c .linha-txt::before { content: ''; position: absolute; inset: -12vh -22px -60px; z-index: -1;
+      background: linear-gradient(0deg, rgba(10, 21, 26, 0), rgba(10, 21, 26, .7) 30%, rgba(10, 21, 26, .85)); }
+    .hero-c .marca-grande { bottom: 6.5vh; }
+    .hero-d .marca-grande { top: calc(64px + 2.4vh); }
   }
 
   /* ---- 2. propósito ---- */
@@ -241,6 +293,7 @@
 <svg class="guias" id="guias" aria-hidden="true"></svg>
 
 <main>
+  <!-- HERO:INICIO -->
   <!-- 1. Abertura · Quem somos (copy aprovada, Figma A Valcore · 01) -->
   <section class="hero" id="hero">
     <div class="cabeca bloco sombra">
@@ -253,6 +306,7 @@
     </div>
     <div class="rolar" aria-hidden="true"><i></i></div>
   </section>
+  <!-- HERO:FIM -->
 
   <!-- 2. Propósito (A Valcore · 02) -->
   <section class="proposito" id="proposito">
@@ -397,5 +451,5 @@
   </div>
 </footer>
 
-<script type="module" src="pagina.js?v=20261202150638"></script>
-</body></html>
+<script type="module" src="pagina.js?v=20261202170356"></script>
+<details class="versoes"><summary>Abertura · atual</summary><nav aria-label="Versões de teste da abertura"><a href="./" aria-current="page">atual</a><a href="hero-a/">A</a><a href="hero-b/">B</a><a href="hero-c/">C</a><a href="hero-d/">D</a></nav></details><style>.versoes{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:30;font:500 11px/1 var(--texto);letter-spacing:.04em;color:rgba(237,230,214,.75)}.versoes summary{list-style:none;cursor:pointer;padding:8px 10px;background:rgba(10,21,26,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes summary::-webkit-details-marker{display:none}.versoes nav{position:absolute;right:0;bottom:calc(100% + 4px);display:flex;gap:2px;padding:4px;background:rgba(10,21,26,.85);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes a{padding:7px 9px;color:inherit;text-decoration:none}.versoes a[aria-current]{background:var(--creme);color:var(--cafe)}</style></body></html>

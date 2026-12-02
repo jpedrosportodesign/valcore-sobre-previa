@@ -55,6 +55,20 @@ const AJUSTE = {
   // de 1 brilha de verdade), a névoa dourada em volta, o desfoque da névoa (fração do corpo da letra) e o quanto da
   // brasa vai para o brilho da cena
   titulos: { brasa: 5.0, nevoa: 0.45, desfoque: 0.14, brilho: 2.4 },
+  // o nome VALCORE grande da abertura (versões C e D): aro = largura da brasa (maior = faixa mais larga); nevoa = força da
+  // névoa dourada; desfoque = tamanho da névoa (fração da altura das letras); projeto = força do contorno e das linhas
+  // de construção; sobe = quanto o nome sobe ao entrar (fração da altura da tela)
+  // C (aparece): o projeto se desenha em desenho[0..1] s; a brasa acende o começo do nome até "acende" e depois anda com
+  // a rolagem entre rolagem[0..1] (fração da altura da tela). D (some): a brasa revela em revela[0..1] s e outra frente
+  // consome o nome entre consome[0..1] da rolagem; paralaxe = o quanto o nome fica para trás da página (só no computador)
+  // brasa e brilho = força da brasa no nome e quanto dela vai para o brilho da cena (menores que nos títulos: as letras são enormes)
+  logo: { aro: 0.00022, brasa: 3.4, brilho: 1.5, nevoa: 0.45, desfoque: 0.09, projeto: 1.0, sobe: 0.035,
+    aparece: { desenho: [0.15, 2.9], acende: 0.33, rolagem: [0.02, 0.45] },
+    some: { desenho: [0.05, 1.15], revela: [0.85, 3.25], consome: [0.02, 0.24], paralaxe: 0.85 } },
+  // enquadramento do prédio na abertura de cada versão (fração da tela: x positivo = prédio para a direita, y positivo =
+  // prédio para baixo), tirado do quanto o João arrastou a imagem nos frames do Figma; volta ao centro ao rolar
+  herois: { a: [0.174, 0], b: [-0.056, -0.133], c: [0, 0.02], d: [0, 0.075] },
+  heroisCel: { a: [0, 0], b: [0, -0.02], c: [0, 0.075], d: [0, -0.05] },
   // propósito no computador: a frase revela entre estas alturas da tela (topo do título), subindo com a página
   // subida = quanto a imagem do prédio sobe para dar lugar à frase (fração da altura da tela)
   proposito: { inicio: 0.94, fim: 0.5, subida: 0.13 },
@@ -989,6 +1003,7 @@ function desfoca(A, w, h, sigma) {
 class TextoOuro {
   constructor(el) {
     this.el = el; this.modo = el.dataset.ouro; this.p = 0;
+    this.atraso = el.dataset.atraso ? +el.dataset.atraso : 0.9;           // abertura: segundos até a frente começar
     this.letra = document.createElement('canvas'); this.nevoa = document.createElement('canvas');
     this.texL = new THREE.CanvasTexture(this.letra); this.texN = new THREE.CanvasTexture(this.nevoa);
     for (const t of [this.texL, this.texN]) { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; }
@@ -1087,6 +1102,183 @@ class TextoOuro {
     const x0 = Math.round((r.left - this.pad) * d) / d, y0 = Math.round((r.top - this.pad) * d) / d;   // alinhado ao pixel do aparelho
     for (const q of [this.quad, this.quadBrasa]) { q.scale.set(w, h, 1); q.position.set(x0 + w / 2, TELA.h - (y0 + h / 2), 0); }
     this.U.uP.value = this.p;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// O nome VALCORE grande da abertura (versões de teste C e D). É a mesma tinta dourada dos títulos, com uma camada a
+// mais por baixo: o PROJETO do nome, o contorno fino das letras e as linhas de construção (topo, meio e base das letras,
+// de uma ponta a outra da tela, e as marcas de onde cada letra começa e termina), no mesmo traço frio do projeto do
+// prédio. Três andamentos, cada um com a sua frente:
+//   desenho: o projeto se desenha da esquerda para a direita, com uma ponta fria acesa;
+//   p:       a brasa revela o nome real (creme), com a névoa dourada em volta (a entrada do propósito);
+//   some:    uma segunda frente, na mesma direção, consome as letras com a mesma brasa e leva o nome embora.
+// Revelado e parado, o nome vira o próprio SVG da página, na mesma cor (como os títulos).
+// ---------------------------------------------------------------------------------------------------------------------
+const GLSL_LOGO = /* glsl */`
+uniform sampler2D tLetra, tNevoa, tContorno; uniform float uP, uSome, uDesenho, uAspL, uAro; uniform vec4 uCaixa; varying vec2 vUv;
+float letraA, nevoaA, sol, brA, nev, proj, ponta;
+void logo(){
+  letraA = texture2D(tLetra, vUv).a; nevoaA = texture2D(tNevoa, vUv).a;
+  vec4 ct = texture2D(tContorno, vUv);
+  float contL = ct.r * ct.a, contC = ct.g * ct.a;                      // contorno das letras e linhas de construção
+  vec2 lu = (vUv - uCaixa.xy) / (uCaixa.zw - uCaixa.xy);              // 0 a 1 dentro do nome (fora dele, só as linhas)
+  vec2 q = lu * vec2(uAspL, 1.0);
+  // a frente que revela: diagonal como a dos títulos (o topo da letra antes da base), borda de ruído lento
+  float f = lu.x * 0.88 + (1.0 - lu.y) * 0.12 + fbmT(vec3(q * 0.9, uTempo * 0.05)) * 0.07;
+  float d = mix(-0.25, 1.2, uP) - f;
+  float dentro = smoothstep(-0.002, 0.002, d);
+  float aro = exp(-(d * d) / uAro);
+  // a frente que consome: mesma direção, outro ruído
+  float f2 = lu.x * 0.88 + (1.0 - lu.y) * 0.12 + fbmT(vec3(q * 0.9 + 7.3, uTempo * 0.05)) * 0.07;
+  float e = mix(-0.25, 1.2, uSome) - f2, temSome = step(0.0005, uSome);
+  float cons = smoothstep(-0.002, 0.002, e) * temSome;
+  float aroE = exp(-(e * e) / uAro) * temSome;
+  sol = dentro * (1.0 - cons);
+  brA = aro * (1.0 - cons) + aroE * dentro;
+  nev = exp(-(d * d) / (uAro * 30.0)) * (1.0 - cons) + exp(-(e * e) / (uAro * 30.0)) * dentro * temSome;
+  // o projeto: desenhado por uma frente mais reta, com a ponta fria acesa; sai onde o real chega (e com o nome consumido)
+  float g = mix(-0.2, 1.15, uDesenho) - (lu.x * 0.94 + (1.0 - lu.y) * 0.06);
+  float feito = smoothstep(-0.0015, 0.0015, g);
+  float acende = step(0.001, uDesenho) * (1.0 - step(0.999, uDesenho));
+  proj = (contL * 0.75 + contC * 0.3) * feito * (1.0 - dentro) * (1.0 - cons);
+  ponta = exp(-(g * g) / 0.00012) * acende * (contL + contC * 0.7) * (1.0 - dentro);
+}
+`;
+class LogoOuro {
+  constructor(el) {
+    this.el = el; this.modo = 'logo'; this.tipo = el.dataset.modo || 'some';
+    this.p = 0; this.some = 0; this.desenho = 0; this.sobe = 0;
+    this.svg = el.querySelector('svg');
+    const vb = this.svg.viewBox.baseVal; this.vb = [vb.width, vb.height];
+    this.pathsEl = [...this.svg.querySelectorAll('path')];
+    this.caminhos = this.pathsEl.map((p) => new Path2D(p.getAttribute('d')));
+    this.letra = document.createElement('canvas'); this.nevoa = document.createElement('canvas'); this.contorno = document.createElement('canvas');
+    this.texL = new THREE.CanvasTexture(this.letra); this.texN = new THREE.CanvasTexture(this.nevoa); this.texC = new THREE.CanvasTexture(this.contorno);
+    for (const t of [this.texL, this.texN, this.texC]) { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; }
+    const U = this.U = { tLetra: { value: this.texL }, tNevoa: { value: this.texN }, tContorno: { value: this.texC }, uP: { value: 0 }, uSome: { value: 0 },
+      uDesenho: { value: 0 }, uAspL: { value: 7 }, uAro: { value: AJUSTE.logo.aro }, uCaixa: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uTempo: TEMPO, tRuido: { value: RUIDO }, uOuro: { value: AJUSTE.ouro }, uCreme: { value: AJUSTE.creme }, uTraco: { value: AJUSTE.traco },
+      uBrasa: { value: AJUSTE.logo.brasa }, uNevoa: { value: AJUSTE.logo.nevoa }, uGanho: { value: AJUSTE.logo.brilho },
+      uProj: { value: AJUSTE.logo.projeto }, uExpo: SAIDA.uniforms.uExpo, uOpac: { value: 1 } };
+    // a imagem final (por último, direto na tela): o real, a brasa, a névoa e o projeto
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: U, vertexShader: VERT_TEXTO,
+      fragmentShader: GLSL_BASE + GLSL_SAIDA + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uCreme, uTraco; uniform float uBrasa, uNevoa, uExpo, uOpac, uProj;
+        void main(){
+          logo();
+          vec3 letra = uCreme * sol + uOuro * brA * uBrasa;
+          float cobre = letraA * clamp(max(sol, brA), 0.0, 1.0);
+          float m = nev * nevoaA;
+          float pr = clamp(proj * uProj + ponta * 1.6, 0.0, 1.0);
+          vec3 cL = tela(aces(letra * uExpo));
+          vec3 cN = tela(aces(uOuro * uNevoa * m * uExpo)) * m * 0.6;
+          vec3 cP = tela(aces(uTraco * (0.9 + ponta * 2.5) * uExpo)) * pr;
+          vec3 c = cL * cobre + (cN + cP) * (1.0 - cobre);
+          float a = cobre + clamp(m * 0.3 + pr, 0.0, 1.0) * (1.0 - cobre);
+          gl_FragColor = vec4(c, a) * uOpac;
+        }` }));
+    // a brasa e a ponta do desenho (antes do brilho, na imagem da cena)
+    this.quadBrasa = new THREE.Mesh(this.quad.geometry, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+      blending: THREE.AdditiveBlending, uniforms: U, vertexShader: VERT_TEXTO,
+      fragmentShader: GLSL_BASE + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uTraco; uniform float uBrasa, uGanho, uOpac;
+        void main(){ logo(); gl_FragColor = vec4((uOuro * brA * uBrasa * letraA + uTraco * ponta * 0.9) * uGanho * uOpac, 1.0); }` }));
+    for (const q of [this.quad, this.quadBrasa]) { q.frustumCulled = false; q.visible = false; }
+    OVERLAY.cena.add(this.quad); OVERLAY.brasa.add(this.quadBrasa);
+    this.desenha();
+  }
+  // desenha o nome a partir do próprio SVG (os mesmos caminhos, no lugar exato em que a página o mostra): as letras na
+  // resolução da tela, a névoa em 1/4 dela e o projeto (contorno vermelho e construção verde, separados por canal)
+  desenha() {
+    const el = this.el, prev = el.style.transform; el.style.transform = 'none';
+    const r = el.getBoundingClientRect();
+    el.style.transform = prev;
+    const dpr = this.dpr = renderer.getPixelRatio();
+    const k = r.width / this.vb[0], bw = r.width, bh = this.vb[1] * k;
+    const padY = this.padY = Math.round(bh * 0.42);
+    const Wq = this.Wq = TELA.w, Hq = this.Hq = Math.ceil(bh + padY * 2), bx = this.bx = r.left;
+    const W = Math.ceil(Wq * dpr), H = Math.ceil(Hq * dpr);
+    const prepara = (c, w, h) => { c.width = w; c.height = h; const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.clearRect(0, 0, w, h); return ctx; };
+    // as letras
+    let ctx = prepara(this.letra, W, H);
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, bx * dpr, padY * dpr); ctx.fillStyle = '#fff';
+    for (const c of this.caminhos) ctx.fill(c);
+    // a névoa
+    const q = 4, w4 = Math.max(1, Math.ceil(W / q)), h4 = Math.max(1, Math.ceil(H / q));
+    ctx = prepara(this.nevoa, w4, h4);
+    ctx.setTransform(dpr * k / q, 0, 0, dpr * k / q, bx * dpr / q, padY * dpr / q); ctx.fillStyle = '#fff';
+    for (const c of this.caminhos) ctx.fill(c);
+    const img = ctx.getImageData(0, 0, w4, h4), d = img.data, A = new Float32Array(w4 * h4);
+    for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
+    desfoca(A, w4, h4, bh * AJUSTE.logo.desfoque * dpr / q);
+    for (let i = 0; i < A.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = Math.min(255, A[i] * 1.5); }
+    ctx.putImageData(img, 0, 0);
+    // o projeto
+    ctx = prepara(this.contorno, W, H);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const y = (v) => padY + v * k, xs = (v) => bx + v * k;
+    // linhas de construção (canal verde): topo, meio e base das letras, de uma ponta a outra da tela, tracejadas
+    ctx.strokeStyle = 'rgb(0,255,0)'; ctx.lineWidth = 1;
+    ctx.setLineDash([7, 5]);
+    for (const v of [1.355, 28.49, 55.62]) { ctx.beginPath(); ctx.moveTo(0, Math.round(y(v)) + 0.5); ctx.lineTo(Wq, Math.round(y(v)) + 0.5); ctx.stroke(); }
+    ctx.setLineDash([]);
+    // as verticais nas pontas do nome e as marcas de onde cada letra começa e termina (como cotas)
+    for (const v of [0, this.vb[0]]) { ctx.beginPath(); ctx.moveTo(Math.round(xs(v)) + 0.5, padY * 0.25); ctx.lineTo(Math.round(xs(v)) + 0.5, Hq - padY * 0.25); ctx.stroke(); }
+    for (const p of this.pathsEl) {
+      let b; try { b = p.getBBox(); } catch (e) { continue; }
+      if (b.width < 20) continue;                                       // o ® e o traço do E não ganham marca
+      for (const v of [b.x, b.x + b.width]) { ctx.beginPath(); ctx.moveTo(Math.round(xs(v)) + 0.5, y(55.62) + 4); ctx.lineTo(Math.round(xs(v)) + 0.5, y(55.62) + 4 + padY * 0.32); ctx.stroke(); }
+    }
+    // contorno das letras (canal vermelho)
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, bx * dpr, padY * dpr);
+    ctx.strokeStyle = 'rgb(255,0,0)'; ctx.lineWidth = 1.15 / k; ctx.lineJoin = 'round';
+    for (const c of this.caminhos) ctx.stroke(c);
+    this.texL.needsUpdate = this.texN.needsUpdate = this.texC.needsUpdate = true;
+    this.U.uCaixa.value.set(bx / Wq, 1 - (padY + bh) / Hq, (bx + bw) / Wq, 1 - padY / Hq);
+    this.U.uAspL.value = bw / bh;
+  }
+  // os andamentos (a cada quadro, antes de ler as posições)
+  anima(t) {
+    const L = AJUSTE.logo, ti = tCarga < 0 ? -1 : t - tCarga, rol = scrollY / innerHeight;
+    const em = (a, b) => (ti < 0 ? 0 : suave(clamp01((ti - a) / (b - a))));
+    if (this.tipo === 'aparece') {
+      const A = L.aparece, r = suave(prog(rol, A.rolagem[0], A.rolagem[1]));
+      this.desenho = em(A.desenho[0], A.desenho[1]);
+      const acende = A.acende * em(A.desenho[1] - 0.5, A.desenho[1] + 0.9);
+      this.p = acende * (1 - r) + r;
+      this.some = 0;
+    } else {
+      const S = L.some;
+      this.desenho = em(S.desenho[0], S.desenho[1]);
+      this.p = em(S.revela[0], S.revela[1]);
+      this.some = ti < 0 ? 0 : suave(prog(rol, S.consome[0], S.consome[1]));
+    }
+    this.sobe = 1 - em(0, this.tipo === 'aparece' ? 3.2 : 3.0);
+  }
+  // escrita na página (no começo do quadro): o nome sobe um pouco ao entrar; em D fica para trás da página ao rolar
+  move() {
+    const par = this.tipo === 'some' && !CELULAR ? AJUSTE.logo.some.paralaxe * Math.min(scrollY, innerHeight) : 0;
+    const yv = this.sobe * AJUSTE.logo.sobe * innerHeight + par;
+    const s = `translate3d(0, ${yv.toFixed(2)}px, 0)`;
+    if (s !== this.ultimoT) { this.el.style.transform = s; this.ultimoT = s; }
+  }
+  atualiza() {
+    const r = this.el.getBoundingClientRect();
+    const mexeu = this.rAnt ? Math.abs(r.top - this.rAnt[0]) + Math.abs(r.left - this.rAnt[1]) : 0;
+    this.rAnt = [r.top, r.left];
+    this.parado = mexeu < 0.5 ? (this.parado || 0) + 1 : 0;
+    const quer = this.p >= 0.999 && this.some <= 0.0005 && this.desenho >= 0.999;
+    if (quer !== !!this.pronto && (this.parado >= 2 || !quer || (!this.quad.visible && !this.pronto))) {
+      this.pronto = quer; this.el.classList.toggle('revelado', quer);
+    }
+    if (this.pronto) { this.quad.visible = this.quadBrasa.visible = false; return; }
+    const visivel = r.bottom + this.padY > 0 && r.top - this.padY < TELA.h;
+    this.quad.visible = visivel && (this.desenho > 0.001 || this.p > 0.001);
+    this.quadBrasa.visible = this.quad.visible;
+    if (!this.quad.visible) return;
+    const d = this.dpr, y0 = Math.round((r.top - this.padY) * d) / d;
+    for (const q of [this.quad, this.quadBrasa]) { q.scale.set(this.Wq, this.Hq, 1); q.position.set(this.Wq / 2, TELA.h - (y0 + this.Hq / 2), 0); }
+    this.U.uP.value = this.p; this.U.uSome.value = this.some; this.U.uDesenho.value = this.desenho;
   }
 }
 
@@ -1510,6 +1702,9 @@ function rolagemSuave(dt) {
 const SEC = ['hero', 'proposito', 'passagem1', 'trabalhar', 'passagem2', 'cta', 'rodape'].reduce((o, id) => (o[id] = document.getElementById(id), o), {});
 const FRASE = document.querySelector('#proposito .frase'), TITULO_PROP = document.querySelector('#proposito .titulo-2');
 const INTRO3 = document.querySelector('.trabalhar .intro');
+// versão de teste da abertura (a, b, c, d; vazio = a atual) e o enquadramento do prédio nela
+const HERO_V = (document.getElementById('hero') && document.getElementById('hero').dataset.v) || '';
+const HERO_DESL = (CELULAR ? AJUSTE.heroisCel : AJUSTE.herois)[HERO_V] || [0, 0];
 // andamento: 0 quando a seção entra por baixo, 1 quando sai por cima
 const andamento = (el) => { const r = el.getBoundingClientRect(); return clamp01((innerHeight - r.top) / (r.height + innerHeight)); };
 // percurso: 0 quando o topo da seção chega no topo da tela, 1 quando o fim dela chega no fim da tela
@@ -1663,6 +1858,8 @@ function quadro() {
   const t = relogio.elapsedTime;
   TEMPO.value = t;
   rolagemSuave(dt);
+  // o nome grande da abertura: andamento e posição primeiro (escrita), para as leituras do quadro já virem certas
+  for (const tx of OVERLAY.textos) if (tx.modo === 'logo') { tx.anima(t); tx.move(); }
   atualizaArrasto(dt);
   atualizaBlocos();
   avaliaQualidade(dt, t);
@@ -1760,7 +1957,11 @@ function quadro() {
     PRED.camera.position.y += -mouseSuave.y * (naCta ? 0.6 : 1.4);
     if (cenaVisivel === 'pred') orbita(PRED.camera, PRED.alvo, ARRASTO.yaw, ARRASTO.pitch);
     PRED.camera.lookAt(PRED.alvo);
-    if (Math.abs(desl) > 0.001) PRED.camera.setViewOffset(TELA.w, TELA.h, 0, -desl * TELA.h, TELA.w, TELA.h);   // negativo: o prédio sobe na imagem
+    // versões de teste da abertura: o prédio sai do centro (como nos frames do Figma) e volta ao centro ao rolar
+    const kH = naCta ? 0 : 1 - suave(clamp01(scrollY / (innerHeight * 0.85)));
+    const hx = HERO_DESL[0] * kH, hy = HERO_DESL[1] * kH;
+    const ox = -hx * TELA.w, oy = -desl * TELA.h - hy * TELA.h;
+    if (Math.abs(ox) > 0.3 || Math.abs(oy) > 0.3) PRED.camera.setViewOffset(TELA.w, TELA.h, ox, oy, TELA.w, TELA.h);   // oy positivo: o prédio sobe na imagem
     else if (PRED.camera.view && PRED.camera.view.enabled) PRED.camera.clearViewOffset();
     const mostrarCotas = false;   // as cotas do prédio saíram (pedido do João, 02/12/2026)
     svgCotas.classList.toggle('on', mostrarCotas);
@@ -1832,9 +2033,10 @@ function quadro() {
 
   // --- títulos em tinta dourada ---
   for (const tx of OVERLAY.textos) {
-    if (tx.modo === 'carga') tx.p = tCarga < 0 ? 0 : suave(clamp01((t - tCarga - 0.9) / 2.2));
+    if (tx.modo === 'carga') tx.p = tCarga < 0 ? 0 : suave(clamp01((t - tCarga - tx.atraso) / 2.2));
     else if (tx.modo === 'proposito') tx.p = CELULAR ? suave(prog(pProp, 0.1, 0.62)) : suave(clamp01(pFrase));
     else if (tx.modo === 'conducao') tx.p = pTituloConducao(tx);
+    else if (tx.modo === 'logo') { /* o nome grande: andamento já calculado no começo do quadro */ }
     else { const r = tx.el.getBoundingClientRect(); tx.p = suave(clamp01((innerHeight * 0.92 - r.top) / (innerHeight * 0.6))); }
     tx.atualiza();
   }
@@ -1927,12 +2129,13 @@ async function inicia() {
   PRED.rastro.limpa(renderer); SIMB.rastro.limpa(renderer);
   requestAnimationFrame(quadro);
   const fontes = (async () => { try { await document.fonts.load('400 40px Halogen'); await document.fonts.ready; } catch (e) { /* segue com a fonte de reserva */ } })();
-  const [dados] = await Promise.all([baixaPacote('modelos/predio-web.json', (f) => progressoCarga(0.06 + f * 0.6)), fontes]);
+  const [dados] = await Promise.all([baixaPacote(new URL('modelos/predio-web.json', import.meta.url).href, (f) => progressoCarga(0.06 + f * 0.6)), fontes]);
   progressoCarga(0.7);
   montaPredio(dados);
   progressoCarga(0.76);
   medeConducao();                                              // com as fontes certas, as medidas da faixa são as finais
   for (const el of document.querySelectorAll('.ouro')) OVERLAY.textos.push(new TextoOuro(el));
+  for (const el of document.querySelectorAll('.ouro-logo')) OVERLAY.textos.push(new LogoOuro(el));   // o nome grande (versões C e D)
   if (COND.sec) COND.fio = new FioConducao();
   document.documentElement.classList.add('ouro-pronto');
   // os títulos também compilam aqui (e não no meio da abertura)
