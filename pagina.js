@@ -1182,9 +1182,11 @@ class LogoOuro {
           vec3 creme = uCreme;
           if (uLuz > 0.5) {
             float y = clamp(luG.y, 0.0, 1.0);
-            float banda = exp(-pow((luG.x - uLuzX) / 0.22, 2.0));
-            creme = uCreme * mix(0.5, 1.02, smoothstep(0.0, 1.0, y)) + vec3(1.0, 0.93, 0.8) * banda * 0.22 * (0.4 + 0.6 * y);
-            creme = mix(creme, uFundoC, 0.3 * (1.0 - y) * (1.0 - y));
+            float banda = exp(-pow((luG.x - uLuzX) / 0.2, 2.0));
+            // fora da luz o nome fica num creme mais apagado; a luz do cursor acende o trecho por onde passa
+            float base = mix(0.26, 0.78, smoothstep(0.0, 1.0, y));
+            creme = uCreme * base * (0.55 + 0.75 * banda) + vec3(1.0, 0.9, 0.74) * banda * 0.18 * y;
+            creme = mix(creme, uFundoC, 0.4 * (1.0 - y) * (1.0 - y));
           }
           vec3 letra = creme * sol + uOuro * brA * uBrasa;
           float cobre = letraA * clamp(max(sol, brA), 0.0, 1.0);
@@ -1275,7 +1277,7 @@ class LogoOuro {
       this.p = em(S.revela[0], S.revela[1]);
       this.some = ti < 0 ? 0 : suave(prog(rol, S.consome[0], S.consome[1]));
     }
-    this.U.uLuzX.value = 0.5 + mouseSuave.x * 1.1 + Math.sin(t * 0.17) * 0.15;   // a luz segue o cursor devagar
+    this.U.uLuzX.value = 0.5 + mouseSuave.x * 1.3 + Math.sin(t * 0.17) * 0.12;   // a luz segue o cursor devagar
     this.sobe = this.tipo === 'pronto' ? 0 : 1 - em(0, this.tipo === 'aparece' ? 3.2 : 3.0);
   }
   // escrita na página (no começo do quadro): o nome sobe um pouco ao entrar; em D fica para trás da página ao rolar
