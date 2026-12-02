@@ -64,11 +64,18 @@ const AJUSTE = {
   // brasa e brilho = força da brasa no nome e quanto dela vai para o brilho da cena (menores que nos títulos: as letras são enormes)
   logo: { aro: 0.00022, brasa: 3.4, brilho: 1.5, nevoa: 0.45, desfoque: 0.09, projeto: 1.0, sobe: 0.035,
     aparece: { desenho: [0.15, 2.9], acende: 0.33, rolagem: [0.02, 0.45] },
-    some: { desenho: [0.05, 1.15], revela: [0.85, 3.25], consome: [0.02, 0.24], paralaxe: 0.85 } },
+    some: { desenho: [0.05, 1.15], revela: [0.85, 3.25], consome: [0.02, 0.24], paralaxe: 0.85 },
+    // C (pronto): o nome já entra inteiro (sobe por trás da máscara, como os textos) e a brasa só o consome na rolagem
+    pronto: { consome: [0.02, 0.32] } },
+  // E: o nome como objeto da cena. distancia = quantas vezes a distância da câmera ao prédio (maior = mais longe, atrás
+  // dele); espessura e chanfro em unidades do desenho do logo (as letras têm 54 de altura); nevoa = o quanto a base das
+  // letras some na névoa; brasa = força da brasa nas frentes
+  // inclina = o quanto o nome se vira para a câmera (0 = de pé no mundo, mostra a parte de baixo das letras; 1 = de frente)
+  logo3d: { distancia: 1.55, espessura: 3.6, chanfro: 0.9, inclina: 0.65, nevoa: 0.5, brasa: 3.4 },
   // enquadramento do prédio na abertura de cada versão (fração da tela: x positivo = prédio para a direita, y positivo =
   // prédio para baixo), tirado do quanto o João arrastou a imagem nos frames do Figma; volta ao centro ao rolar
-  herois: { a: [0.174, 0], b: [-0.056, -0.133], c: [0, 0.02], d: [0, 0.075] },
-  heroisCel: { a: [0, 0], b: [0, -0.02], c: [0, 0.075], d: [0, -0.05] },
+  herois: { a: [0.174, 0], b: [-0.056, -0.133], c: [0, 0.02], d: [0, 0.075], e: [0, 0.075] },
+  heroisCel: { a: [0, 0], b: [0, -0.02], c: [0, 0.075], d: [0, -0.05], e: [0, -0.05] },
   // propósito no computador: a frase revela entre estas alturas da tela (topo do título), subindo com a página
   // subida = quanto a imagem do prédio sobe para dar lugar à frase (fração da altura da tela)
   proposito: { inicio: 0.94, fim: 0.5, subida: 0.13 },
@@ -974,7 +981,7 @@ void frente(){
   float d = mix(-0.3, 1.25, uP) - f;
   dentro = smoothstep(-0.004, 0.004, d);
   aro = exp(-(d * d) / 0.000256);                                 // o fio de brasa sobre as letras
-  nevoa = exp(-(d * d) / 0.0049);                                 // a névoa dourada em volta, só perto da frente
+  nevoa = exp(-(d * d) / 0.0049) * (1.0 - smoothstep(0.985, 1.0, uP));   // a névoa dourada em volta, só perto da frente (zera no fim)
 }
 `;
 const VERT_TEXTO = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -1136,7 +1143,7 @@ void logo(){
   float aroE = exp(-(e * e) / uAro) * temSome;
   sol = dentro * (1.0 - cons);
   brA = aro * (1.0 - cons) + aroE * dentro;
-  nev = exp(-(d * d) / (uAro * 30.0)) * (1.0 - cons) + exp(-(e * e) / (uAro * 30.0)) * dentro * temSome;
+  nev = exp(-(d * d) / (uAro * 30.0)) * (1.0 - cons) * (1.0 - smoothstep(0.9, 1.0, uP)) + exp(-(e * e) / (uAro * 30.0)) * dentro * temSome;
   // o projeto: desenhado por uma frente mais reta, com a ponta fria acesa; sai onde o real chega (e com o nome consumido)
   float g = mix(-0.2, 1.15, uDesenho) - (lu.x * 0.94 + (1.0 - lu.y) * 0.06);
   float feito = smoothstep(-0.0015, 0.0015, g);
@@ -1241,7 +1248,10 @@ class LogoOuro {
   anima(t) {
     const L = AJUSTE.logo, ti = tCarga < 0 ? -1 : t - tCarga, rol = scrollY / innerHeight;
     const em = (a, b) => (ti < 0 ? 0 : suave(clamp01((ti - a) / (b - a))));
-    if (this.tipo === 'aparece') {
+    if (this.tipo === 'pronto') {
+      this.desenho = 1; this.p = 1;
+      this.some = ti < 0 ? 0 : suave(prog(rol, L.pronto.consome[0], L.pronto.consome[1]));
+    } else if (this.tipo === 'aparece') {
       const A = L.aparece, r = suave(prog(rol, A.rolagem[0], A.rolagem[1]));
       this.desenho = em(A.desenho[0], A.desenho[1]);
       const acende = A.acende * em(A.desenho[1] - 0.5, A.desenho[1] + 0.9);
@@ -1253,7 +1263,7 @@ class LogoOuro {
       this.p = em(S.revela[0], S.revela[1]);
       this.some = ti < 0 ? 0 : suave(prog(rol, S.consome[0], S.consome[1]));
     }
-    this.sobe = 1 - em(0, this.tipo === 'aparece' ? 3.2 : 3.0);
+    this.sobe = this.tipo === 'pronto' ? 0 : 1 - em(0, this.tipo === 'aparece' ? 3.2 : 3.0);
   }
   // escrita na página (no começo do quadro): o nome sobe um pouco ao entrar; em D fica para trás da página ao rolar
   move() {
@@ -1281,6 +1291,154 @@ class LogoOuro {
     this.U.uP.value = this.p; this.U.uSome.value = this.some; this.U.uDesenho.value = this.desenho;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Versão de teste E: o nome VALCORE como objeto da própria cena (e não um texto por cima dela). As letras do logo
+// tipográfico ganham espessura e um chanfro fino, ficam de pé no céu atrás do prédio, viradas para a câmera, e
+// recebem luz: de cima (degradê que escurece para a base), uma faixa clara que acompanha o cursor devagar e o brilho
+// nas quinas. A base das letras se mistura à névoa da distância. Como está na cena, ele tem paralaxe com o prédio, entra
+// no brilho e no grão da imagem, e o prédio passa na frente dele. A entrada e a saída são as da versão D: o projeto
+// (as arestas) se desenha, a brasa revela o real e, na rolagem, outra frente consome o nome.
+// ---------------------------------------------------------------------------------------------------------------------
+// lê um caminho de SVG (comandos absolutos M, L, H, V, C, Z) para uma forma do three.js (com o y para cima)
+function caminhoSVG(d) {
+  const sp = new THREE.ShapePath();
+  const t = d.match(/[MLHVCZmlhvcz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) || [];
+  let i = 0, cmd = '', x = 0, y = 0;
+  const n = () => parseFloat(t[i++]);
+  while (i < t.length) {
+    if (/^[a-zA-Z]$/.test(t[i])) cmd = t[i++].toUpperCase();
+    if (cmd === 'M') { x = n(); y = n(); sp.moveTo(x, -y); cmd = 'L'; }
+    else if (cmd === 'L') { x = n(); y = n(); sp.lineTo(x, -y); }
+    else if (cmd === 'H') { x = n(); sp.lineTo(x, -y); }
+    else if (cmd === 'V') { y = n(); sp.lineTo(x, -y); }
+    else if (cmd === 'C') { const a = n(), b = n(), c = n(), e = n(); x = n(); y = n(); sp.bezierCurveTo(a, -b, c, -e, x, -y); }
+    else { if (cmd !== 'Z') i++; cmd = ''; }
+  }
+  return sp;
+}
+const GLSL_LOGO3D_FRENTES = /* glsl */`
+uniform vec2 uMin, uTam; uniform float uP, uSome, uDesenho; varying vec3 vL;
+float logoF(vec2 lu, float semente){
+  vec2 q = lu * vec2(uTam.x / uTam.y, 1.0);
+  return lu.x * 0.88 + (1.0 - lu.y) * 0.12 + fbmT(vec3(q * 0.9 + semente, uTempo * 0.05)) * 0.07;
+}
+`;
+class LogoCena {
+  constructor(el) {
+    this.el = el; this.p = 0; this.some = 0; this.desenho = 0; this.posto = false;
+    const A = AJUSTE.logo3d;
+    const svg = el.querySelector('svg');
+    // cada letra vira uma forma; o furo do O (e do ®) é o sentido que junta os contornos em menos formas
+    // só as letras: o ® esculpido não acrescenta e, pequeno assim, vira um disco
+    const formas = [...svg.querySelectorAll('#valcore path, g:first-of-type path')].filter((p, i, l) => l.indexOf(p) === i).flatMap((p) => { const sp = caminhoSVG(p.getAttribute('d'));
+      const a = sp.toShapes(false), b = sp.toShapes(true); return a.length <= b.length ? a : b; });
+    const geo = new THREE.ExtrudeGeometry(formas, { depth: A.espessura, bevelEnabled: true, bevelThickness: A.chanfro, bevelSize: A.chanfro * 0.6,
+      bevelSegments: 2, curveSegments: 14 });
+    const aresta = new THREE.EdgesGeometry(new THREE.ExtrudeGeometry(formas, { depth: A.espessura, bevelEnabled: false, curveSegments: 14 }), 35);
+    geo.computeBoundingBox();
+    const b = geo.boundingBox.clone(), c = new THREE.Vector3(); b.getCenter(c);     // cópia: o translate refaz a caixa da geometria
+    geo.translate(-c.x, -c.y, -c.z); aresta.translate(-c.x, -c.y, -c.z);
+    this.largura = b.max.x - b.min.x;
+    const U = this.U = { uMin: { value: new THREE.Vector2(b.min.x - c.x, b.min.y - c.y) }, uTam: { value: new THREE.Vector2(b.max.x - b.min.x, b.max.y - b.min.y) },
+      uP: { value: 0 }, uSome: { value: 0 }, uDesenho: { value: 0 }, uAro: { value: AJUSTE.logo.aro }, uBrasa: { value: A.brasa },
+      uLuz: { value: 0.3 }, uNevoa: { value: A.nevoa }, uTempo: TEMPO, tRuido: { value: RUIDO },
+      uOuro: { value: AJUSTE.ouro }, uCreme: { value: AJUSTE.creme }, uTraco: { value: AJUSTE.traco }, uFundo: { value: new THREE.Color(AJUSTE.fundo) },
+      uLuzDir: { value: new THREE.Vector3(-0.35, 0.85, 0.4).normalize() } };
+    // as letras
+    this.malha = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`varying vec3 vL, vN, vNL, vW;
+        void main(){ vL = position; vNL = normal; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: GLSL_BASE + GLSL_LOGO3D_FRENTES + /* glsl */`
+        uniform float uAro, uBrasa, uLuz, uNevoa; uniform vec3 uOuro, uCreme, uFundo, uLuzDir; varying vec3 vN, vNL, vW;
+        void main(){
+          vec2 lu = (vL.xy - uMin) / uTam;
+          float d = mix(-0.25, 1.2, uP) - logoF(lu, 0.0);
+          if (d < 0.0) discard;                                            // ainda não chegou ao real
+          float temSome = step(0.0005, uSome);
+          float e = mix(-0.25, 1.2, uSome) - logoF(lu, 7.3);
+          if (temSome > 0.5 && e > 0.0) discard;                           // já consumido
+          float aro = exp(-(d * d) / uAro) + exp(-(e * e) / uAro) * temSome;
+          vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 V = normalize(cameraPosition - vW);
+          float dif = max(dot(N, uLuzDir), 0.0);
+          float face = smoothstep(0.75, 0.98, abs(vNL.z));                 // 1 na face, 0 na espessura e no chanfro
+          // a face: degradê de cima para baixo (a luz vem do alto) e a luz direta
+          vec3 cFace = uCreme * mix(0.34, 1.1, lu.y * lu.y * (3.0 - 2.0 * lu.y)) * (0.78 + 0.3 * dif);
+          // a espessura: mais escura e fria, com o topo das letras aceso pela luz de cima
+          vec3 cLado = uCreme * (0.1 + 0.75 * dif) * vec3(0.92, 0.96, 1.0);
+          vec3 cor = mix(cLado, cFace, face);
+          // a faixa de luz que passa pela face (acompanha o cursor devagar)
+          float banda = exp(-pow((lu.x - uLuz) / 0.15, 2.0));
+          cor += vec3(1.0, 0.94, 0.84) * banda * 0.45 * (0.35 + 0.65 * lu.y) * face;
+          // as quinas e o chanfro pegam a luz
+          float quina = pow(1.0 - abs(dot(N, V)), 3.0);
+          cor += uCreme * quina * 0.45 * (1.0 - face * 0.6);
+          // o calor que sobe das vitrines, de leve, na base
+          cor += uOuro * 0.05 * (1.0 - lu.y) * face;
+          // a névoa da distância: a base das letras se mistura ao fundo
+          cor = mix(cor, uFundo, uNevoa * (0.06 + 0.62 * (1.0 - lu.y) * (1.0 - lu.y)));
+          // a brasa nas frentes
+          cor += uOuro * aro * uBrasa;
+          gl_FragColor = vec4(cor, 1.0);
+        }` }));
+    // o projeto: as arestas das letras, em traço frio, que se desenham antes da brasa
+    this.arestas = new THREE.LineSegments(aresta, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec3 vL; void main(){ vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: GLSL_BASE + GLSL_LOGO3D_FRENTES + /* glsl */`uniform vec3 uTraco;
+        void main(){
+          vec2 lu = (vL.xy - uMin) / uTam;
+          float g = mix(-0.2, 1.15, uDesenho) - (lu.x * 0.94 + (1.0 - lu.y) * 0.06);
+          if (g < 0.0) discard;
+          float real = step(0.0, mix(-0.25, 1.2, uP) - logoF(lu, 0.0));
+          float ponta = exp(-(g * g) / 0.00012) * step(0.001, uDesenho) * (1.0 - step(0.999, uDesenho));
+          float a = (0.5 + ponta * 3.0) * (1.0 - real);
+          if (a < 0.003) discard;
+          gl_FragColor = vec4(uTraco * a, 1.0);
+        }` }));
+    this.grupo = new THREE.Group();
+    this.grupo.add(this.malha, this.arestas);
+    this.grupo.visible = false;
+    for (const o of [this.malha, this.arestas]) o.frustumCulled = false;
+    PRED.cena.add(this.grupo);
+  }
+  // põe o nome na cena onde a caixa da página está (de uma margem à outra), num plano de pé atrás do prédio, virado
+  // para a câmera. Fica parado no mundo: depois disso a câmera é que se move (e o nome tem paralaxe com o prédio)
+  posiciona(cam) {
+    cam.updateMatrixWorld();
+    const r = this.el.getBoundingClientRect(), cy = r.top + r.height / 2;
+    const fh = new THREE.Vector3(); cam.getWorldDirection(fh); fh.y = 0; fh.normalize();
+    const dist = cam.position.distanceTo(PRED.alvo) * AJUSTE.logo3d.distancia;
+    const P0 = cam.position.clone().addScaledVector(fh, dist);
+    const raio = (sx) => new THREE.Vector3((sx / TELA.w) * 2 - 1, -(cy / TELA.h) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
+    const corta = (dir) => cam.position.clone().addScaledVector(dir, P0.clone().sub(cam.position).dot(fh) / dir.dot(fh));
+    const a = corta(raio(r.left)), b = corta(raio(r.right));
+    const centro = a.clone().add(b).multiplyScalar(0.5);
+    this.grupo.position.copy(centro);
+    // de pé no mundo, virado em parte para a câmera (assim a espessura aparece sem mostrar demais a parte de baixo)
+    const praCam = cam.position.clone().sub(centro).normalize();
+    this.grupo.lookAt(centro.clone().add(fh.clone().negate().lerp(praCam, AJUSTE.logo3d.inclina).normalize()));
+    this.grupo.scale.setScalar(a.distanceTo(b) / this.largura);
+    this.grupo.updateMatrixWorld();
+    this.posto = true;
+  }
+  // a cada quadro, depois da câmera do prédio
+  quadro(t, cam) {
+    const L = AJUSTE.logo, S = L.some, ti = tCarga < 0 ? -1 : t - tCarga, rol = scrollY / innerHeight;
+    const em = (a, b) => (ti < 0 ? 0 : suave(clamp01((ti - a) / (b - a))));
+    if (ti >= 0 && !this.posto) this.posiciona(cam);
+    this.desenho = em(S.desenho[0], S.desenho[1]);
+    this.p = em(S.revela[0], S.revela[1]);
+    this.some = ti < 0 ? 0 : suave(prog(rol, S.consome[0], S.consome[1]));
+    const U = this.U;
+    U.uDesenho.value = this.desenho; U.uP.value = this.p; U.uSome.value = this.some;
+    U.uLuz.value = 0.5 + mouseSuave.x * 1.1 + Math.sin(t * 0.17) * 0.22;
+    this.grupo.visible = this.posto && this.desenho > 0.001 && this.some < 0.999;
+  }
+}
+let LOGO3D = null;
 
 // o fio da condução (seção 4): a mesma linguagem do projeto ao real, numa linha. À frente, o fio é traço de projeto
 // (tracejado frio com marcas de cota) e os marcos das etapas são losangos só em contorno. A frente fica parada na tela
@@ -1359,7 +1517,11 @@ const canvas = document.createElement('canvas');
 canvas.id = 'cena';
 document.body.prepend(canvas);
 // tamanho do canvas: a largura da janela e a altura "grande" da tela (no celular não muda quando a barra some)
-const TELA = { w: innerWidth, h: canvas.clientHeight || innerHeight };
+// largura útil da tela: a do próprio canvas. No Mac com mouse (ou "mostrar barras sempre"), a barra de rolagem ocupa
+// uns 15 px e a janela (larguraTela()) fica mais larga que a página; usar a janela espremia na horizontal tudo o que é
+// desenhado por cima do 3D (os títulos dourados e o nome), e a troca para o texto da página aparecia como uma "comprimida"
+const larguraTela = () => canvas.clientWidth || document.documentElement.clientWidth || innerWidth;
+const TELA = { w: larguraTela(), h: canvas.clientHeight || innerHeight };
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
@@ -1716,7 +1878,7 @@ function atualizaBlocos() {
   if (tCarga < 0) return;
   for (const b of BLOCOS) {
     const r = b.getBoundingClientRect();
-    if (r.top < innerHeight * 0.82 && r.bottom > 0) b.classList.add('visivel');
+    if (r.top < innerHeight * (b.closest('.hero') ? 1 : 0.82) && r.bottom > 0) b.classList.add('visivel');
     else if (r.top > innerHeight * 0.96) b.classList.remove('visivel');
   }
 }
@@ -1758,7 +1920,7 @@ if (COND.sec) {
 }
 function medeConducao() {
   if (!COND.sec) return;
-  const W = innerWidth;
+  const W = larguraTela();
   COND.faixa.style.transform = 'none';
   COND.fioY = COND.ref.offsetTop;
   COND.s0 = COND.cab.offsetLeft;
@@ -1915,8 +2077,8 @@ function quadro() {
     yTrilho = base + COND.sobe;
     condNaTela = r.top < innerHeight && r.bottom > 0;
     // no fim da faixa a brasa avança para a direita e termina de revelar a última etapa (no celular ela não cabe à esquerda da brasa)
-    const fimF = suave(clamp01((corrido - (COND.percurso - innerWidth * 0.6)) / (innerWidth * 0.6)));
-    const alvoF = COND.frenteX + Math.max(0, innerWidth * 0.94 - COND.frenteX) * fimF - COND.x;
+    const fimF = suave(clamp01((corrido - (COND.percurso - larguraTela() * 0.6)) / (larguraTela() * 0.6)));
+    const alvoF = COND.frenteX + Math.max(0, larguraTela() * 0.94 - COND.frenteX) * fimF - COND.x;
     COND.F = COND.F < -1e3 ? alvoF : COND.F + (alvoF - COND.F) * (1 - Math.exp(-dt * AJUSTE.conducao.inercia));
   }
   atualizaCursor();
@@ -1963,6 +2125,7 @@ function quadro() {
     const ox = -hx * TELA.w, oy = -desl * TELA.h - hy * TELA.h;
     if (Math.abs(ox) > 0.3 || Math.abs(oy) > 0.3) PRED.camera.setViewOffset(TELA.w, TELA.h, ox, oy, TELA.w, TELA.h);   // oy positivo: o prédio sobe na imagem
     else if (PRED.camera.view && PRED.camera.view.enabled) PRED.camera.clearViewOffset();
+    if (LOGO3D) LOGO3D.quadro(t, PRED.camera);
     const mostrarCotas = false;   // as cotas do prédio saíram (pedido do João, 02/12/2026)
     svgCotas.classList.toggle('on', mostrarCotas);
     if (mostrarCotas || svgCotas.classList.contains('on')) desenhaCotas(PRED.camera);
@@ -2002,7 +2165,7 @@ function quadro() {
     const tc = amortece('pCond', pCond, dt, 4);
     // a virada: um movimento só, cuja velocidade cresce macia, passa do pico e vai baixando devagar (sem parar de
     // repente); por baixo dela, o andar lento continua o tempo todo
-    const sv = COND.sec ? Math.max(0, -COND.x) / (innerWidth * AJUSTE.conducao.virada) : 0;
+    const sv = COND.sec ? Math.max(0, -COND.x) / (larguraTela() * AJUSTE.conducao.virada) : 0;
     const vira = 1 - (1 + sv) * Math.exp(-sv);
     if (tc > 0.0005 || vira > 0.0005) {
       _ld.subVectors(SIMB.alvo, SIMB.camera.position).applyAxisAngle(CIMA, -vira * AJUSTE.conducao.giro);
@@ -2062,7 +2225,7 @@ function quadro() {
     COND.faixa.style.transform = `translate3d(${COND.x.toFixed(1)}px, 0, 0)`;
     COND.trilho.style.opacity = OPAC_COND.value.toFixed(3);
     COND.nums.forEach((nEl, i) => { nEl.style.transform = `translate3d(${(-(COND.x + COND.nos[i] - COND.frenteX) * AJUSTE.conducao.numeros).toFixed(1)}px, 0, 0)`; });
-    COND.cab.classList.toggle('visivel', COND.s0 + COND.x < innerWidth * 0.86);
+    COND.cab.classList.toggle('visivel', COND.s0 + COND.x < larguraTela() * 0.86);
     if (condEscritas) for (const [i, on] of condEscritas) COND.etapas[i].classList.toggle('visivel', on);
   }
   if (FRASE && CELULAR) FRASE.style.transform = `translate3d(0, ${lerp(5, -5, pProp).toFixed(2)}vh, 0)`;
@@ -2086,7 +2249,7 @@ function progressoCarga(v) { CARGA.alvo = Math.max(CARGA.alvo, clamp01(v)); }
   if (!el || !el.classList.contains('fora')) requestAnimationFrame(animaCarga);
 })();
 function redimensiona() {
-  const w = TELA.w = innerWidth, h = TELA.h = canvas.clientHeight || innerHeight;
+  const w = TELA.w = larguraTela(), h = TELA.h = canvas.clientHeight || innerHeight;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, AJUSTE.qualidade.dprTela));
   renderer.setSize(w, h, false);
   dimensionaImagem();
@@ -2100,12 +2263,16 @@ function redimensiona() {
   svgGuias.setAttribute('viewBox', `0 0 ${w} ${h}`);
   medeConducao();
   OVERLAY.textos.forEach((t) => t.desenha());
+  if (LOGO3D) LOGO3D.posto = false;                             // o nome da cena se reposiciona na tela nova
 }
 let esperaRedim = 0;
-addEventListener('resize', () => {
-  if (innerWidth === TELA.w && Math.abs((canvas.clientHeight || innerHeight) - TELA.h) < 1) return;   // a barra do celular: nada a refazer
+const pedeRedim = () => {
+  if (larguraTela() === TELA.w && Math.abs((canvas.clientHeight || innerHeight) - TELA.h) < 1) return;   // a barra do celular: nada a refazer
   clearTimeout(esperaRedim); esperaRedim = setTimeout(redimensiona, 120);
-});
+};
+addEventListener('resize', pedeRedim);
+// a barra de rolagem pode aparecer ou sumir sem a janela mudar de tamanho: o canvas avisa quando a largura dele muda
+if ('ResizeObserver' in window) new ResizeObserver(pedeRedim).observe(canvas);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // aquece uma cena: tudo visível, compila em paralelo, sobe as texturas e desenha um quadro fora da tela
 async function aquece(c) {
@@ -2136,6 +2303,7 @@ async function inicia() {
   medeConducao();                                              // com as fontes certas, as medidas da faixa são as finais
   for (const el of document.querySelectorAll('.ouro')) OVERLAY.textos.push(new TextoOuro(el));
   for (const el of document.querySelectorAll('.ouro-logo')) OVERLAY.textos.push(new LogoOuro(el));   // o nome grande (versões C e D)
+  const el3d = document.querySelector('.marca-3d'); if (el3d) LOGO3D = new LogoCena(el3d);              // o nome na cena (versão E)
   if (COND.sec) COND.fio = new FioConducao();
   document.documentElement.classList.add('ouro-pronto');
   // os títulos também compilam aqui (e não no meio da abertura)

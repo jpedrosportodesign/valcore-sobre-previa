@@ -115,6 +115,9 @@
   .hero .marca-grande { position: absolute; left: max(var(--m), env(safe-area-inset-left, 0px)); right: max(var(--m), env(safe-area-inset-right, 0px));
                         color: transparent; pointer-events: none; }
   .hero .marca-grande svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .hero .marca-grande .mascara { padding-bottom: 0; margin-bottom: 0; }
+  /* C: o nome entra inteiro, subindo por trás da máscara (a mesma entrada dos textos, mais lenta) */
+  .hero-c .marca-grande .sobe { transition-duration: 1.6s; transition-delay: .45s; }
   .ouro-pronto .ouro-logo { color: transparent; }
   .ouro-pronto .ouro-logo.revelado { color: rgb(221, 218, 212); }
   .hero-c .titulo-1, .hero-d .titulo-1 { font-size: clamp(30px, 3.2vw, 58px); line-height: .98; margin-top: 16px; }
@@ -447,5 +450,5 @@
   </div>
 </footer>
 
-<script type="module" src="../pagina.js?v=20261202170356"></script>
-<details class="versoes"><summary>Abertura · A</summary><nav aria-label="Versões de teste da abertura"><a href="../">atual</a><a href="../hero-a/" aria-current="page">A</a><a href="../hero-b/">B</a><a href="../hero-c/">C</a><a href="../hero-d/">D</a></nav></details><style>.versoes{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:30;font:500 11px/1 var(--texto);letter-spacing:.04em;color:rgba(237,230,214,.75)}.versoes summary{list-style:none;cursor:pointer;padding:8px 10px;background:rgba(10,21,26,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes summary::-webkit-details-marker{display:none}.versoes nav{position:absolute;right:0;bottom:calc(100% + 4px);display:flex;gap:2px;padding:4px;background:rgba(10,21,26,.85);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes a{padding:7px 9px;color:inherit;text-decoration:none}.versoes a[aria-current]{background:var(--creme);color:var(--cafe)}</style></body></html>
+<script type="module" src="../pagina.js?v=20261202172112"></script>
+<details class="versoes"><summary>Abertura · A</summary><nav aria-label="Versões de teste da abertura"><a href="../">atual</a><a href="../hero-a/" aria-current="page">A</a><a href="../hero-b/">B</a><a href="../hero-c/">C</a><a href="../hero-d/">D</a><a href="../hero-e/">E</a></nav></details><style>.versoes{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:30;font:500 11px/1 var(--texto);letter-spacing:.04em;color:rgba(237,230,214,.75)}.versoes summary{list-style:none;cursor:pointer;padding:8px 10px;background:rgba(10,21,26,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes summary::-webkit-details-marker{display:none}.versoes nav{position:absolute;right:0;bottom:calc(100% + 4px);display:flex;gap:2px;padding:4px;background:rgba(10,21,26,.85);box-shadow:inset 0 0 0 1px rgba(237,230,214,.16)}.versoes a{padding:7px 9px;color:inherit;text-decoration:none}.versoes a[aria-current]{background:var(--creme);color:var(--cafe)}</style></body></html>
