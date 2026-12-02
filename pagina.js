@@ -1124,12 +1124,13 @@ class TextoOuro {
 // ---------------------------------------------------------------------------------------------------------------------
 const GLSL_LOGO = /* glsl */`
 uniform sampler2D tLetra, tNevoa, tContorno; uniform float uP, uSome, uDesenho, uAspL, uAro; uniform vec4 uCaixa; varying vec2 vUv;
-float letraA, nevoaA, sol, brA, nev, proj, ponta;
+float letraA, nevoaA, sol, brA, nev, proj, ponta; vec2 luG;
 void logo(){
   letraA = texture2D(tLetra, vUv).a; nevoaA = texture2D(tNevoa, vUv).a;
   vec4 ct = texture2D(tContorno, vUv);
   float contL = ct.r * ct.a, contC = ct.g * ct.a;                      // contorno das letras e linhas de construção
   vec2 lu = (vUv - uCaixa.xy) / (uCaixa.zw - uCaixa.xy);              // 0 a 1 dentro do nome (fora dele, só as linhas)
+  luG = lu;
   vec2 q = lu * vec2(uAspL, 1.0);
   // a frente que revela: diagonal como a dos títulos (o topo da letra antes da base), borda de ruído lento
   float f = lu.x * 0.88 + (1.0 - lu.y) * 0.12 + fbmT(vec3(q * 0.9, uTempo * 0.05)) * 0.07;
@@ -1167,14 +1168,25 @@ class LogoOuro {
       uDesenho: { value: 0 }, uAspL: { value: 7 }, uAro: { value: AJUSTE.logo.aro }, uCaixa: { value: new THREE.Vector4(0, 0, 1, 1) },
       uTempo: TEMPO, tRuido: { value: RUIDO }, uOuro: { value: AJUSTE.ouro }, uCreme: { value: AJUSTE.creme }, uTraco: { value: AJUSTE.traco },
       uBrasa: { value: AJUSTE.logo.brasa }, uNevoa: { value: AJUSTE.logo.nevoa }, uGanho: { value: AJUSTE.logo.brilho },
-      uProj: { value: AJUSTE.logo.projeto }, uExpo: SAIDA.uniforms.uExpo, uOpac: { value: 1 } };
+      uProj: { value: AJUSTE.logo.projeto }, uExpo: SAIDA.uniforms.uExpo, uOpac: { value: 1 },
+      uLuz: { value: el.dataset.luz ? 1 : 0 }, uLuzX: { value: 0.5 }, uFundoC: { value: new THREE.Color(AJUSTE.fundo) } };
+    this.luz = !!el.dataset.luz;           // versão E: o nome com luz fica sempre no 3D (o SVG da página é de cor chapada)
     // a imagem final (por último, direto na tela): o real, a brasa, a névoa e o projeto
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: U, vertexShader: VERT_TEXTO,
-      fragmentShader: GLSL_BASE + GLSL_SAIDA + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uCreme, uTraco; uniform float uBrasa, uNevoa, uExpo, uOpac, uProj;
+      fragmentShader: GLSL_BASE + GLSL_SAIDA + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uCreme, uTraco, uFundoC; uniform float uBrasa, uNevoa, uExpo, uOpac, uProj, uLuz, uLuzX;
         void main(){
           logo();
-          vec3 letra = uCreme * sol + uOuro * brA * uBrasa;
+          // versão E: o nome plano, mas com luz: degradê de cima para baixo, uma faixa clara que segue o cursor e a base
+          // se misturando ao fundo (só a cor muda; a forma e o lugar ficam parados)
+          vec3 creme = uCreme;
+          if (uLuz > 0.5) {
+            float y = clamp(luG.y, 0.0, 1.0);
+            float banda = exp(-pow((luG.x - uLuzX) / 0.22, 2.0));
+            creme = uCreme * mix(0.5, 1.02, smoothstep(0.0, 1.0, y)) + vec3(1.0, 0.93, 0.8) * banda * 0.22 * (0.4 + 0.6 * y);
+            creme = mix(creme, uFundoC, 0.3 * (1.0 - y) * (1.0 - y));
+          }
+          vec3 letra = creme * sol + uOuro * brA * uBrasa;
           float cobre = letraA * clamp(max(sol, brA), 0.0, 1.0);
           float m = nev * nevoaA;
           float pr = clamp(proj * uProj + ponta * 1.6, 0.0, 1.0);
@@ -1263,6 +1275,7 @@ class LogoOuro {
       this.p = em(S.revela[0], S.revela[1]);
       this.some = ti < 0 ? 0 : suave(prog(rol, S.consome[0], S.consome[1]));
     }
+    this.U.uLuzX.value = 0.5 + mouseSuave.x * 1.1 + Math.sin(t * 0.17) * 0.15;   // a luz segue o cursor devagar
     this.sobe = this.tipo === 'pronto' ? 0 : 1 - em(0, this.tipo === 'aparece' ? 3.2 : 3.0);
   }
   // escrita na página (no começo do quadro): o nome sobe um pouco ao entrar; em D fica para trás da página ao rolar
@@ -1277,7 +1290,7 @@ class LogoOuro {
     const mexeu = this.rAnt ? Math.abs(r.top - this.rAnt[0]) + Math.abs(r.left - this.rAnt[1]) : 0;
     this.rAnt = [r.top, r.left];
     this.parado = mexeu < 0.5 ? (this.parado || 0) + 1 : 0;
-    const quer = this.p >= 0.999 && this.some <= 0.0005 && this.desenho >= 0.999;
+    const quer = !this.luz && this.p >= 0.999 && this.some <= 0.0005 && this.desenho >= 0.999;
     if (quer !== !!this.pronto && (this.parado >= 2 || !quer || (!this.quad.visible && !this.pronto))) {
       this.pronto = quer; this.el.classList.toggle('revelado', quer);
     }
