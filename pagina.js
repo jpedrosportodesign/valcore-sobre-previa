@@ -1067,10 +1067,18 @@ class TextoOuro {
   atualiza() {
     // revelado por inteiro: o título passa a ser o texto do próprio DOM, na mesma cor (ele rola junto com a página, sem
     // depender do desenho do 3D acompanhar a rolagem; no celular isso evitava o texto "travado")
-    const pronto = this.p >= 0.999;
-    if (pronto !== this.pronto) { this.pronto = pronto; this.el.classList.toggle('revelado', pronto); }
-    if (pronto) { this.quad.visible = this.quadBrasa.visible = false; return; }
+    // A troca só acontece com o título parado na tela. Em movimento, o desenho do 3D pode chegar um quadro depois da
+    // página (quando a cena pesa); trocar nessa hora mostrava esse atraso como um pulo do texto ("quebra").
     const r = this.el.getBoundingClientRect();
+    const mexeu = this.rAnt ? Math.abs(r.top - this.rAnt[0]) + Math.abs(r.left - this.rAnt[1]) : 0;
+    this.rAnt = [r.top, r.left];
+    this.parado = mexeu < 0.5 ? (this.parado || 0) + 1 : 0;
+    const quer = this.p >= 0.999;
+    // (voltando a rolagem para cima com o título já bem para trás da frente, a volta para o 3D não espera)
+    if (quer !== !!this.pronto && (this.parado >= 2 || (!quer && this.p < 0.97) || (!this.quad.visible && !this.pronto))) {
+      this.pronto = quer; this.el.classList.toggle('revelado', quer);
+    }
+    if (this.pronto) { this.quad.visible = this.quadBrasa.visible = false; return; }
     const visivel = r.bottom > -200 && r.top < TELA.h + 200;
     this.quad.visible = visivel && this.p > 0.001;
     this.quadBrasa.visible = this.quad.visible && this.p < 0.999;          // a brasa só existe enquanto a frente passa
@@ -1880,7 +1888,9 @@ function redimensiona() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, AJUSTE.qualidade.dprTela));
   renderer.setSize(w, h, false);
   dimensionaImagem();
-  for (const c of [PRED.camera, SIMB.camera]) { c.aspect = w / h; c.fov = w / h < 1 ? 42 : 30; c.updateProjectionMatrix(); }   // em pé: lente um pouco mais aberta
+  // ?fov=48 na URL abre a lente (só para gerar imagens de estudo maiores que a tela, com a mesma escala do site)
+  const fovEstudo = +new URLSearchParams(location.search).get('fov') || 0;
+  for (const c of [PRED.camera, SIMB.camera]) { c.aspect = w / h; c.fov = fovEstudo || (w / h < 1 ? 42 : 30); c.updateProjectionMatrix(); }   // em pé: lente um pouco mais aberta
   Object.assign(OVERLAY.camera, { left: 0, right: w, top: h, bottom: 0 }); OVERLAY.camera.updateProjectionMatrix();
   for (const f of [PRED.fundo, SIMB.fundo]) f.material.uniforms.uAsp.value = w / h;
   MISTURA.uniforms.uAsp.value = w / h;
