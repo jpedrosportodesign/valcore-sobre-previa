@@ -74,8 +74,10 @@ const AJUSTE = {
   logo3d: { distancia: 1.55, espessura: 3.6, chanfro: 0.9, inclina: 0.65, nevoa: 0.5, brasa: 3.4 },
   // enquadramento do prédio na abertura de cada versão (fração da tela: x positivo = prédio para a direita, y positivo =
   // prédio para baixo), tirado do quanto o João arrastou a imagem nos frames do Figma; volta ao centro ao rolar
-  herois: { a: [0.174, 0], b: [-0.056, -0.133], c: [0, 0.02], d: [0, 0.075], e: [0, 0.075] },
-  heroisCel: { a: [0, 0], b: [0, -0.02], c: [0, 0.075], d: [0, -0.05], e: [0, -0.05] },
+  // versões E, F e G: cor do nome em cima, cor embaixo (degradê) e o quanto a luz do cursor clareia (cores da marca)
+  corLogo: { creme: ['#E6DFCF', '#7D776C', 0.45], camurca: ['#A27B57', '#3B2B1E', 0.6], azul: ['#3A6A70', '#18242A', 0.7] },
+  herois: { a: [0.174, 0], b: [-0.056, -0.133], c: [0, 0.02], d: [0, 0.075], e: [0, 0.075], f: [0, 0.075], g: [0, 0.075] },
+  heroisCel: { a: [0, 0], b: [0, -0.02], c: [0, 0.075], d: [0, -0.05], e: [0, -0.05], f: [0, -0.05], g: [0, -0.05] },
   // propósito no computador: a frase revela entre estas alturas da tela (topo do título), subindo com a página
   // subida = quanto a imagem do prédio sobe para dar lugar à frase (fração da altura da tela)
   proposito: { inicio: 0.94, fim: 0.5, subida: 0.13 },
@@ -1169,12 +1171,15 @@ class LogoOuro {
       uTempo: TEMPO, tRuido: { value: RUIDO }, uOuro: { value: AJUSTE.ouro }, uCreme: { value: AJUSTE.creme }, uTraco: { value: AJUSTE.traco },
       uBrasa: { value: AJUSTE.logo.brasa }, uNevoa: { value: AJUSTE.logo.nevoa }, uGanho: { value: AJUSTE.logo.brilho },
       uProj: { value: AJUSTE.logo.projeto }, uExpo: SAIDA.uniforms.uExpo, uOpac: { value: 1 },
-      uLuz: { value: el.dataset.luz ? 1 : 0 }, uLuzX: { value: 0.5 }, uFundoC: { value: new THREE.Color(AJUSTE.fundo) } };
+      uLuz: { value: el.dataset.luz ? 1 : 0 }, uLuzX: { value: 0.5 }, uFundoC: { value: new THREE.Color(AJUSTE.fundo) },
+      uCorA: { value: new THREE.Color((AJUSTE.corLogo[el.dataset.luz] || AJUSTE.corLogo.creme)[0]) },
+      uCorB: { value: new THREE.Color((AJUSTE.corLogo[el.dataset.luz] || AJUSTE.corLogo.creme)[1]) },
+      uGanhoLuz: { value: (AJUSTE.corLogo[el.dataset.luz] || AJUSTE.corLogo.creme)[2] } };
     this.luz = !!el.dataset.luz;           // versão E: o nome com luz fica sempre no 3D (o SVG da página é de cor chapada)
     // a imagem final (por último, direto na tela): o real, a brasa, a névoa e o projeto
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: U, vertexShader: VERT_TEXTO,
-      fragmentShader: GLSL_BASE + GLSL_SAIDA + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uCreme, uTraco, uFundoC; uniform float uBrasa, uNevoa, uExpo, uOpac, uProj, uLuz, uLuzX;
+      fragmentShader: GLSL_BASE + GLSL_SAIDA + GLSL_LOGO + /* glsl */`uniform vec3 uOuro, uCreme, uTraco, uFundoC, uCorA, uCorB; uniform float uBrasa, uNevoa, uExpo, uOpac, uProj, uLuz, uLuzX, uGanhoLuz;
         void main(){
           logo();
           // versão E: o nome plano, mas com luz: degradê de cima para baixo, uma faixa clara que segue o cursor e a base
@@ -1183,10 +1188,9 @@ class LogoOuro {
           if (uLuz > 0.5) {
             float y = clamp(luG.y, 0.0, 1.0);
             float banda = exp(-pow((luG.x - uLuzX) / 0.2, 2.0));
-            // fora da luz o nome fica num creme mais apagado; a luz do cursor acende o trecho por onde passa
-            float base = mix(0.26, 0.78, smoothstep(0.0, 1.0, y));
-            creme = uCreme * base * (0.55 + 0.75 * banda) + vec3(1.0, 0.9, 0.74) * banda * 0.18 * y;
-            creme = mix(creme, uFundoC, 0.4 * (1.0 - y) * (1.0 - y));
+            // degradê entre a cor de cima e a de baixo (cores da marca); a luz do cursor clareia o trecho por onde passa
+            creme = mix(uCorB, uCorA, smoothstep(0.0, 1.0, y)) * (0.72 + uGanhoLuz * banda) + uCreme * banda * 0.06 * y;
+            creme = mix(creme, uFundoC, 0.25 * (1.0 - y) * (1.0 - y));
           }
           vec3 letra = creme * sol + uOuro * brA * uBrasa;
           float cobre = letraA * clamp(max(sol, brA), 0.0, 1.0);
